@@ -6,8 +6,8 @@ use crate::crd::debezium::{
 use crate::crd::ingesterator::Ingest;
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use kube::runtime::reflector::Lookup;
 use kube::Resource;
+use kube::runtime::reflector::Lookup;
 use sqlx::postgres::PgConnectOptions;
 use std::collections::BTreeMap;
 
@@ -30,15 +30,15 @@ pub struct GeneratedResources {
     pub secret: Secret,
 }
 
-impl<'a> DebeziumOpts<'a> {
-    pub fn generate(self) -> GeneratedResources {
+impl<'a> From<DebeziumOpts<'a>> for GeneratedResources {
+    fn from(value: DebeziumOpts<'a>) -> Self {
         let metadata = ObjectMeta {
-            name: self.ingest.name().map(|x| x.to_string()),
-            namespace: self.ingest.namespace().map(|x| x.to_string()),
+            name: value.ingest.name().map(|x| x.to_string()),
+            namespace: value.ingest.namespace().map(|x| x.to_string()),
             ..Default::default()
         };
 
-        let source_config = self.make_source_config();
+        let source_config = value.make_source_config();
 
         let source = DebeziumServerSource {
             class: Some("io.debezium.connector.postgresql.PostgresConnector".into()),
@@ -47,14 +47,14 @@ impl<'a> DebeziumOpts<'a> {
             schema_history: None,
         };
 
-        let sink_config = self.make_sink_config();
+        let sink_config = value.make_sink_config();
 
         let sink = DebeziumServerSink {
             config: Some(sink_config),
             r#type: Some("kafka".into()),
         };
 
-        let secret = self.make_secret();
+        let secret = value.make_secret();
 
         let secret_ref = DebeziumServerRuntimeEnvironmentFromSecretRef {
             name: Some(secret.name().unwrap().to_string()),
@@ -103,7 +103,9 @@ impl<'a> DebeziumOpts<'a> {
             secret,
         }
     }
+}
 
+impl<'a> DebeziumOpts<'a> {
     /// Create a secret that can be mounted into a Debezium server pod.
     ///
     /// The secret contains a single value which encodes credentials to
@@ -116,8 +118,14 @@ impl<'a> DebeziumOpts<'a> {
     fn make_secret(&self) -> Secret {
         let mut variables = BTreeMap::new();
 
-        variables.insert("INGEST_DB_USERNAME".into(), self.replication_config.username.clone());
-        variables.insert("INGEST_DB_PASSWORD".into(), self.replication_config.password.clone());
+        variables.insert(
+            "INGEST_DB_USERNAME".into(),
+            self.replication_config.username.clone(),
+        );
+        variables.insert(
+            "INGEST_DB_PASSWORD".into(),
+            self.replication_config.password.clone(),
+        );
 
         Secret {
             metadata: ObjectMeta {

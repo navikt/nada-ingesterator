@@ -90,7 +90,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             replication_config,
         };
 
-        let resources = opts.generate();
+        let resources = opts.into();
 
         match save_all_to_kubernetes(client.clone(), &resources).await {
             Ok(_) => info!(
