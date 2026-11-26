@@ -4,6 +4,7 @@ use crate::crd::debezium::{
     DebeziumServerSink, DebeziumServerSource, DebeziumServerSpec,
 };
 use crate::crd::ingesterator::Ingest;
+use crate::crd::kafka::{KafkaTopic, KafkaTopicAuthSecretRef, KafkaTopicSpec};
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::Resource;
@@ -27,14 +28,18 @@ pub struct ReplicationConfig {
 
 pub struct GeneratedResources {
     pub debezium_server: DebeziumServer,
+    pub kafka_topic: KafkaTopic,
     pub secret: Secret,
 }
 
 impl<'a> From<DebeziumOpts<'a>> for GeneratedResources {
     fn from(value: DebeziumOpts<'a>) -> Self {
+        let name = value.ingest.name().map(|x| x.to_string());
+        let namespace = value.ingest.namespace().map(|x| x.to_string());
+
         let metadata = ObjectMeta {
-            name: value.ingest.name().map(|x| x.to_string()),
-            namespace: value.ingest.namespace().map(|x| x.to_string()),
+            name: name.clone(),
+            namespace: namespace.clone(),
             ..Default::default()
         };
 
@@ -98,8 +103,33 @@ impl<'a> From<DebeziumOpts<'a>> for GeneratedResources {
             status: None,
         };
 
+        let kafka_topic = KafkaTopic {
+            metadata: ObjectMeta {
+                name: name.clone(),
+                namespace,
+                ..Default::default()
+            },
+            spec: KafkaTopicSpec {
+                // auth_secret_ref: Some(KafkaTopicAuthSecretRef{
+                //     key: "aiven-operator-api-token".to_string(),
+                //     name: "aiven-operator.aiven-operator-api-token".to_string(),
+                // }),
+                auth_secret_ref: None,
+                config: None,
+                partitions: 1,
+                project: "dataplattform-prod".to_string(),
+                replication: 2,
+                service_name: "my-kafka".to_string(),
+                tags: None,
+                termination_protection: None,
+                topic_name: None,
+            },
+            status: None,
+        };
+
         GeneratedResources {
             debezium_server,
+            kafka_topic,
             secret,
         }
     }

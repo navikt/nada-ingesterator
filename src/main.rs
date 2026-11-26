@@ -116,6 +116,7 @@ async fn save_all_to_kubernetes(
 ) -> Result<(), Error> {
     save_to_kubernetes_dyn(client.clone(), &resources.secret).await?;
     save_to_kubernetes_dyn(client.clone(), &resources.debezium_server).await?;
+    save_to_kubernetes_dyn(client.clone(), &resources.kafka_topic).await?;
     Ok(())
 }
 
