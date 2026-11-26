@@ -1,47 +1,67 @@
 @startuml
-title Ingesterator process flow
+title Nada Ingest process flow
 'skinparam backgroundColor #FFFFFF
 
 ' Define Participants
 actor User
 participant "Nada CLI" as NadaCLI
+participant "Nais API" as NaisAPI
 participant "Nais Postgres" as Postgres
 participant "Nais DNS" as NaisDNS
 participant "Ingesterator" as Ingesterator
-participant "Debezium Operator" as DebeziumOperator
 participant "Kubernetes" as Panda
 participant Debezium
 participant Kafka
 
 User -> NadaCLI: Run "nada ingest enable"
-NadaCLI -> Postgres: Configure server parameters
-NadaCLI -> Postgres: Add replication user role
-NadaCLI -> Postgres: Add schema and heartbeat table
+NadaCLI -> NaisAPI: Configure server parameters
+NadaCLI -> NaisAPI: Add Debezium replication role
+NadaCLI -> Postgres: Add Debezium schema and heartbeat table
+note right
+Performed as SQL queries
+run by the admin user.
+end note
 NadaCLI -> Ingesterator: Request replication setup
 
 note right
-Postgres instance qualifier
-and replication user credentials
+HTTPS API. Request contains:
+* Postgres qualifier (cluster, namespace, database)
+* Replication user credentials
+* X.509 certificates
 end note
 
 Ingesterator -> Panda: Generate Secret
+note right: PGUSER, PGPASSWORD, ...
 Panda --> Ingesterator
 Ingesterator -> Panda: Generate Ingest
 Panda --> Ingesterator
 Ingesterator --> NadaCLI: Success
 NadaCLI --> User: Success
 
-loop Kubernetes operators
-    Panda -> Ingesterator: Updates to Ingest resource
+loop Reconciliation when Ingest resource updates
+    Ingesterator -> Panda: Generate KafkaTopic
+    note right: Each data source gets a topic
+    Panda --> Ingesterator
+    Ingesterator -> Panda: Generate KafkaUser
+    note right: Each data source gets a user
+    Panda --> Ingesterator
+    Ingesterator -> Panda: Generate KafkaAcl
+    note right: User can access the topic
+    Panda --> Ingesterator
+    Ingesterator -> Panda: Generate Secret
+    note right: Kafka credentials
+    Panda --> Ingesterator
     Ingesterator -> NaisDNS: Lookup Postgres pod IPs
     NaisDNS --> Ingesterator: Return DNS record
     Ingesterator -> Panda: Generate DebeziumServer
-    Panda -> DebeziumOperator: Refresh
-    DebeziumOperator -> Panda: Create Debezium deployment
-    Panda -> Debezium: Provision and start
+    note right: Provisions and starts CDC
+    Panda --> Ingesterator
+    Ingesterator -> Panda: Update Ingest
+    note right: Writes to the status section
+    Panda --> Ingesterator
 end
 
-loop Continuous Data Capture
+loop Debezium Continuous Data Capture
     Debezium -> Postgres: WAL replication data stream through direct TCP connection
     Postgres --> Debezium:
     loop Stream to Kafka
