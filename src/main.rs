@@ -18,6 +18,8 @@ use tracing::log::{debug, error, info, warn};
 mod crd;
 #[allow(unused)]
 mod generator;
+mod api;
+mod id;
 
 #[derive(Parser)]
 struct Args {
