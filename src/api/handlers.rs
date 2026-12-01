@@ -1,17 +1,35 @@
-use crate::api::{ApiServerState, ReplicationSetupRequest, make_secret};
+use crate::api::{ApiServerState, ReplicationSetupRequest};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use tracing::log::info;
 
 pub async fn setup_replication(
     State(state): State<ApiServerState>,
     Json(request): Json<ReplicationSetupRequest>,
 ) -> StatusCode {
-    let secret = make_secret(&request);
+    let ingest = request.make_ingest("kimtore");
+    let secret = request.make_secret("kimtore");
+
+    info!(
+        "Storing Postgres credentials for {}.{}.{}...",
+        request.cluster, request.namespace, request.postgres_name
+    );
 
     state
         .kubernetes_client
         .save_to_kubernetes_dyn(&secret)
+        .await
+        .unwrap();
+
+    info!(
+        "Creating Ingest configuration for {}.{}.{}...",
+        request.cluster, request.namespace, request.postgres_name
+    );
+
+    state
+        .kubernetes_client
+        .save_to_kubernetes_dyn(&ingest)
         .await
         .unwrap();
 

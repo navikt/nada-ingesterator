@@ -1,19 +1,21 @@
 pub mod handlers;
 pub mod router;
 
+use crate::crd::ingesterator::{Ingest, IngestSpec};
 use crate::id::ShortID;
 use crate::kubernetes::KubernetesClient;
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use strum::Display;
 
 #[derive(Clone)]
-pub struct ApiServerState{
+pub struct ApiServerState {
     pub kubernetes_client: KubernetesClient,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Display)]
 pub enum Cluster {
     #[serde(rename = "dev-fss")]
     DevFss,
@@ -38,29 +40,43 @@ pub struct ReplicationSetupRequest {
     // x509_client_certificate: String,
 }
 
-fn make_secret(request: &ReplicationSetupRequest) -> Secret {
-    const DESTINATION_NAMESPACE: &str = "kimtore";
+impl ReplicationSetupRequest {
+    fn make_ingest(&self, namespace: impl AsRef<str>) -> Ingest {
+        let name = ShortID::new(&self.postgres_name, &self.namespace);
 
-    let name = ShortID::new(&request.postgres_name, &request.namespace);
+        Ingest {
+            metadata: ObjectMeta {
+                name: Some(name.to_string()),
+                namespace: Some(namespace.as_ref().to_string()),
+                ..Default::default()
+            },
+            spec: IngestSpec {
+                environment: self.cluster.to_string(),
+                team: self.namespace.clone(),
+                postgres_name: self.postgres_name.clone(),
+                postgres_database: self.postgres_database.clone(),
+                secret_ref: name.to_string(),
+            },
+            status: None,
+        }
+    }
 
-    let mut variables = BTreeMap::new();
+    fn make_secret(&self, namespace: impl AsRef<str>) -> Secret {
+        let name = ShortID::new(&self.postgres_name, &self.namespace);
 
-    variables.insert(
-        "INGEST_DB_USERNAME".into(),
-        request.postgres_username.clone(),
-    );
-    variables.insert(
-        "INGEST_DB_PASSWORD".into(),
-        request.postgres_password.clone(),
-    );
+        let mut variables = BTreeMap::new();
 
-    Secret {
-        metadata: ObjectMeta {
-            name: Some(name.to_string()),
-            namespace: Some(DESTINATION_NAMESPACE.to_string()),
+        variables.insert("INGEST_DB_USERNAME".into(), self.postgres_username.clone());
+        variables.insert("INGEST_DB_PASSWORD".into(), self.postgres_password.clone());
+
+        Secret {
+            metadata: ObjectMeta {
+                name: Some(name.to_string()),
+                namespace: Some(namespace.as_ref().to_string()),
+                ..Default::default()
+            },
+            string_data: Some(variables),
             ..Default::default()
-        },
-        string_data: Some(variables),
-        ..Default::default()
+        }
     }
 }

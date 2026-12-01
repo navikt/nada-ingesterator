@@ -84,7 +84,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let replication_config = ReplicationConfig {
             username: "debezium_username".to_string(),
             password: "debezium_password".to_string(),
-            database: ingest_resource.spec.postgres.clone(),
+            database: ingest_resource.spec.postgres_name.clone(),
             schema: "public".to_string(),
             tables: vec![],
         };
