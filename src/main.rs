@@ -1,3 +1,4 @@
+use crate::api::router::application_router;
 use crate::crd::ingesterator::Ingest;
 use crate::generator::debezium::{DebeziumOpts, GeneratedResources, ReplicationConfig};
 use clap::{Parser, Subcommand};
@@ -15,10 +16,10 @@ use std::time::Duration;
 use tokio::time::sleep;
 use tracing::log::{debug, error, info, warn};
 
+mod api;
 mod crd;
 #[allow(unused)]
 mod generator;
-mod api;
 mod id;
 
 #[derive(Parser)]
@@ -66,6 +67,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     info!("Subscribing on changes to Ingest resources...");
     let wc = watcher::Config::default();
     let mut astream = watcher(ingests, wc).applied_objects().boxed();
+
+    let router = application_router();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3300").await?;
+    info!("HTTP API listening on {}", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 
     info!("Successfully initialized.");
 

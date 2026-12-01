@@ -1,16 +1,26 @@
+pub mod handlers;
+pub mod router;
+
 use crate::id::ShortID;
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use serde::Deserialize;
 use std::collections::BTreeMap;
 
-enum Cluster {
+#[derive(Deserialize)]
+pub enum Cluster {
+    #[serde(rename = "dev-fss")]
     DevFss,
+    #[serde(rename = "prod-fss")]
     ProdFss,
+    #[serde(rename = "dev-gcp")]
     DevGcp,
+    #[serde(rename = "prod-gcp")]
     ProdGcp,
 }
 
-struct ReplicationSetupRequest {
+#[derive(Deserialize)]
+pub struct ReplicationSetupRequest {
     cluster: Cluster,
     namespace: String, // Nais team name
     postgres_name: String,
