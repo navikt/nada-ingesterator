@@ -2,10 +2,16 @@ pub mod handlers;
 pub mod router;
 
 use crate::id::ShortID;
+use crate::kubernetes::KubernetesClient;
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde::Deserialize;
 use std::collections::BTreeMap;
+
+#[derive(Clone)]
+pub struct ApiServerState{
+    pub kubernetes_client: KubernetesClient,
+}
 
 #[derive(Deserialize)]
 pub enum Cluster {
@@ -30,11 +36,6 @@ pub struct ReplicationSetupRequest {
     // x509_ca_certificate: String,
     // x509_private_key: String,
     // x509_client_certificate: String,
-}
-
-/// TODO: this should be the api request handler
-fn setup_replication(request: ReplicationSetupRequest) {
-    let secret = make_secret(&request);
 }
 
 fn make_secret(request: &ReplicationSetupRequest) -> Secret {

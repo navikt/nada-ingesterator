@@ -1,26 +1,21 @@
 use crate::api::router::application_router;
+use crate::api::ApiServerState;
 use crate::crd::ingesterator::Ingest;
-use crate::generator::debezium::{DebeziumOpts, GeneratedResources, ReplicationConfig};
+use crate::generator::debezium::{DebeziumOpts, ReplicationConfig};
+use crate::kubernetes::KubernetesClient;
 use clap::{Parser, Subcommand};
 use futures::{StreamExt, TryStreamExt};
-use k8s_openapi::NamespaceResourceScope;
-use kube::api::{DeleteParams, PostParams};
-use kube::runtime::reflector::Lookup;
-use kube::runtime::{WatchStreamExt, watcher};
-use kube::{Api, Client, CustomResourceExt, Error, Resource};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use kube::runtime::{watcher, WatchStreamExt};
+use kube::{Api, CustomResourceExt};
 use sqlx::postgres::PgConnectOptions;
-use std::fmt::Debug;
-use std::time::Duration;
-use tokio::time::sleep;
-use tracing::log::{debug, error, info, warn};
+use tracing::log::{error, info};
 
 mod api;
 mod crd;
 #[allow(unused)]
 mod generator;
 mod id;
+mod kubernetes;
 
 #[derive(Parser)]
 struct Args {
@@ -61,14 +56,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     info!("Ingesterator {}", env!("CARGO_PKG_VERSION"));
 
     info!("Connecting to Kubernetes...");
-    let client = Client::try_default().await?;
-    let ingests: Api<Ingest> = Api::all(client.clone());
+    let client = KubernetesClient::new().await?;
+    let ingests: Api<Ingest> = Api::all(client.client());
 
     info!("Subscribing on changes to Ingest resources...");
     let wc = watcher::Config::default();
     let mut astream = watcher(ingests, wc).applied_objects().boxed();
 
-    let router = application_router();
+    let state = ApiServerState {
+        kubernetes_client: client.clone(),
+    };
+
+    let router = application_router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3300").await?;
     info!("HTTP API listening on {}", listener.local_addr()?);
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -100,7 +99,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         let resources = opts.into();
 
-        match save_all_to_kubernetes(client.clone(), &resources).await {
+        match client.save_all_to_kubernetes(&resources).await {
             Ok(_) => info!(
                 "Created Debezium resource {}.{}",
                 &resources.debezium_server.metadata.namespace.unwrap(),
@@ -114,50 +113,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             ),
         };
     }
-
-    Ok(())
-}
-
-async fn save_all_to_kubernetes(
-    client: Client,
-    resources: &GeneratedResources,
-) -> Result<(), Error> {
-    save_to_kubernetes_dyn(client.clone(), &resources.secret).await?;
-    save_to_kubernetes_dyn(client.clone(), &resources.debezium_server).await?;
-    save_to_kubernetes_dyn(client.clone(), &resources.kafka_topic).await?;
-    Ok(())
-}
-
-/// Forcefully save a resource to Kubernetes.
-///
-/// If the object exists, it is deleted and replaced with a new resource.
-async fn save_to_kubernetes_dyn<T>(client: Client, resource: &T) -> Result<(), Error>
-where
-    T: Resource<Scope = NamespaceResourceScope> + Serialize + Clone + Debug + DeserializeOwned,
-    <T as kube::Resource>::DynamicType: Default,
-{
-    let name = resource.name().unwrap_or_default();
-    let namespace = resource.namespace().unwrap_or_default();
-    let debz: Api<T> = Api::namespaced(client, &namespace);
-
-    debug!("Creating X resource '{}.{}'...", namespace, name);
-
-    if let Some(name) = resource.name() {
-        // copy some existing props over to the new object
-        // https://cloudnative-pg.io/docs/1.30/replication/#streaming-replication-support
-        if let Some(existing_resource) = debz.get_opt(&name).await? {
-            warn!(
-                "Deleting existing resource '{}'...",
-                existing_resource.name().unwrap_or_default().to_string(),
-            );
-            debz.delete(&name, &DeleteParams::foreground()).await?;
-            sleep(Duration::from_millis(50)).await; // hack to prevent race condition
-        }
-    }
-
-    debz.create(&PostParams::default(), resource).await?;
-
-    info!("Created X resource '{}.{}'", namespace, name);
 
     Ok(())
 }
