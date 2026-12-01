@@ -25,10 +25,14 @@ NadaCLI -> Ingesterator: Request replication setup
 
 note right
 HTTPS API. Request contains:
+* Authorization header with OAuth2 token
 * Postgres qualifier (cluster, namespace, database)
 * Replication user credentials
 * X.509 certificates
 end note
+
+Ingesterator -> NaisAPI: Check namespace permissions
+NaisAPI --> Ingesterator
 
 Ingesterator -> Panda: Generate Secret
 note right: PGUSER, PGPASSWORD, ...
