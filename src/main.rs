@@ -1,11 +1,12 @@
-use crate::api::router::application_router;
 use crate::api::ApiServerState;
+use crate::api::router::application_router;
 use crate::crd::ingesterator::Ingest;
 use crate::generator::debezium::{DebeziumOpts, ReplicationConfig};
 use crate::kubernetes::KubernetesClient;
+use crate::naisapi::NaisApiClient;
 use clap::{Parser, Subcommand};
 use futures::{StreamExt, TryStreamExt};
-use kube::runtime::{watcher, WatchStreamExt};
+use kube::runtime::{WatchStreamExt, watcher};
 use kube::{Api, CustomResourceExt};
 use sqlx::postgres::PgConnectOptions;
 use tracing::log::{error, info};
@@ -25,12 +26,18 @@ struct Args {
     command: Commands,
 }
 
+#[derive(Parser)]
+struct RunArgs {
+    #[arg(long, env)]
+    nais_api_token: String,
+}
+
 #[derive(Subcommand)]
 enum Commands {
     /// Print CustomResourceDefinition YAML for the `Ingest` resource to standard output.
     Crd,
     /// Run the Ingesterator Kubernetes operator.
-    Run,
+    Run(RunArgs),
 }
 
 #[tokio::main]
@@ -41,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match args.command {
         Commands::Crd => generate_crd()?,
-        Commands::Run => run().await?,
+        Commands::Run(args) => run(args).await?,
     }
 
     Ok(())
@@ -54,7 +61,7 @@ fn generate_crd() -> Result<(), serde_yaml::Error> {
     Ok(())
 }
 
-async fn run() -> Result<(), Box<dyn std::error::Error>> {
+async fn run(args: RunArgs) -> Result<(), Box<dyn std::error::Error>> {
     info!("Ingesterator {}", env!("CARGO_PKG_VERSION"));
 
     info!("Connecting to Kubernetes...");
@@ -67,6 +74,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = ApiServerState {
         kubernetes_client: client.clone(),
+        nais_api_client: NaisApiClient::new(args.nais_api_token),
     };
 
     let router = application_router(state);

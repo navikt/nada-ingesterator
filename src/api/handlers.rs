@@ -2,7 +2,7 @@ use crate::api::{ApiServerState, ReplicationSetupRequest};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use tracing::log::info;
+use tracing::log::{info};
 
 pub async fn setup_replication(
     State(state): State<ApiServerState>,
@@ -10,6 +10,17 @@ pub async fn setup_replication(
 ) -> StatusCode {
     let ingest = request.make_ingest("kimtore");
     let secret = request.make_secret("kimtore");
+
+    // TODO: validate auth token from headers and extract user's e-mail address
+
+    // TODO: check user's team membership
+    // let team_slugs = state
+    //     .nais_api_client
+    //     .get_teams_by_email(email)
+    //     .await
+    //     .unwrap();
+    //
+    // debug!("User is member of teams: {:?}", team_slugs);
 
     info!(
         "Storing Postgres credentials for {}.{}.{}...",

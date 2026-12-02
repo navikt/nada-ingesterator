@@ -9,10 +9,13 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use strum::Display;
+use crate::naisapi::NaisApiClient;
 
 #[derive(Clone)]
 pub struct ApiServerState {
     pub kubernetes_client: KubernetesClient,
+    #[allow(unused)]
+    pub nais_api_client: NaisApiClient,
 }
 
 #[derive(Deserialize, Display)]

@@ -11,18 +11,22 @@ pub type Slug = String;
 )]
 struct GetTeamsByEmail;
 
-pub struct NaisApi {
+#[derive(Clone)]
+pub struct NaisApiClient {
     bearer: String,
     client: reqwest::Client,
 }
 
+#[derive(Debug)]
 pub enum Error {
     Request(reqwest::Error),
     Response(reqwest::Error),
     GraphQL,
 }
 
-impl NaisApi {
+impl NaisApiClient {
+    const ENDPOINT: &'static str = "https://console.nav.cloud.nais.io/graphql";
+
     pub fn new(api_token: impl Display) -> Self {
         Self {
             bearer: format!("Bearer {api_token}"),
@@ -32,19 +36,23 @@ impl NaisApi {
 
     pub async fn get_teams_by_email(&self, email: impl Display) -> Result<Vec<Slug>, Error> {
         use get_teams_by_email::{ResponseData, Variables};
+
         let query = GetTeamsByEmail::build_query(Variables {
             email: email.to_string(),
         });
+
         let response = self
             .client
-            .post("https://console.nav.cloud.nais.io/graphql")
+            .post(Self::ENDPOINT)
             .header("authorization", &self.bearer)
             .json(&query)
             .send()
             .await
             .map_err(Error::Request)?;
+
         let response_body: Response<ResponseData> =
             response.json().await.map_err(Error::Response)?;
+
         if let Some(data) = response_body.data {
             return Ok(data
                 .user
@@ -54,6 +62,7 @@ impl NaisApi {
                 .map(|x| x.team.slug)
                 .collect());
         }
+
         if let Some(errors) = response_body.errors {
             error!(
                 "Nais API returned {} errors when querying {email}",
@@ -63,6 +72,7 @@ impl NaisApi {
                 error!("Nais API: {error}");
             }
         }
+
         Err(Error::GraphQL)
     }
 }
