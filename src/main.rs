@@ -16,6 +16,8 @@ mod crd;
 mod generator;
 mod id;
 mod kubernetes;
+#[allow(unused)]
+mod naisapi;
 
 #[derive(Parser)]
 struct Args {

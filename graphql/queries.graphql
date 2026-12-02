@@ -1,0 +1,11 @@
+query GetTeamsByEmail($email: String!) {
+  user(email: $email) {
+    teams {
+      nodes{
+        team {
+          slug
+        }
+      }
+    }
+  }
+}
