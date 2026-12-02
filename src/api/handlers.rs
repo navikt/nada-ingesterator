@@ -2,14 +2,14 @@ use crate::api::{ApiServerState, ReplicationSetupRequest};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use tracing::log::{info};
+use tracing::log::info;
 
 pub async fn setup_replication(
     State(state): State<ApiServerState>,
     Json(request): Json<ReplicationSetupRequest>,
 ) -> StatusCode {
-    let ingest = request.make_ingest("kimtore");
-    let secret = request.make_secret("kimtore");
+    let ingest = request.make_ingest(&state.namespace);
+    let secret = request.make_secret(&state.namespace);
 
     // TODO: validate auth token from headers and extract user's e-mail address
 

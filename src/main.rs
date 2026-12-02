@@ -28,8 +28,12 @@ struct Args {
 
 #[derive(Parser)]
 struct RunArgs {
+    /// Nais API service account token.
     #[arg(long, env)]
     nais_api_token: String,
+    /// Destination namespace where all resources are written to.
+    #[arg(long, env = "INGESTERATOR_NAMESPACE")]
+    namespace: String,
 }
 
 #[derive(Subcommand)]
@@ -75,6 +79,7 @@ async fn run(args: RunArgs) -> Result<(), Box<dyn std::error::Error>> {
     let state = ApiServerState {
         kubernetes_client: client.clone(),
         nais_api_client: NaisApiClient::new(args.nais_api_token),
+        namespace: args.namespace,
     };
 
     let router = application_router(state);

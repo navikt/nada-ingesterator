@@ -16,6 +16,7 @@ pub struct ApiServerState {
     pub kubernetes_client: KubernetesClient,
     #[allow(unused)]
     pub nais_api_client: NaisApiClient,
+    pub namespace: String,
 }
 
 #[derive(Deserialize, Display)]
